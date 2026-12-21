@@ -3954,6 +3954,7 @@ html.vek-dark .converter-title,
 html.vek-dark .seq-align-title,
 html.vek-dark .auto-annotate-title,
 html.vek-dark .fastq-card-title,
+html.vek-dark .sanger-metric > b,
 html.vek-dark .sanger-meta-grid > div > b {
   color: var(--vek-text-main) !important;
 }

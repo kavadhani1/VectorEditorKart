@@ -24,6 +24,7 @@ import Toolbar, { getLiveSequenceData } from "./components/Toolbar.jsx";
 import VectorEditorWrapper from "./components/VectorEditorWrapper.jsx";
 import WelcomeScreen from "./components/WelcomeScreen.jsx";
 import AppModals from "./components/AppModals.jsx";
+import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import {
   openFilePicker,
   parseFile,
@@ -1645,35 +1646,37 @@ export default function App() {
         </div>
       )}
 
-      <AppModals
-        activeModal={activeModal}
-        onCloseModal={() => setActiveModal(null)}
-        tabs={tabs}
-        activeId={activeId}
-        activeTab={activeTab}
-        resolvedTheme={resolvedTheme}
-        fastqInitialSource={fastqInitialSource}
-        onClearFastqSource={() => setFastqInitialSource(null)}
-        onRunAlignment={handleRunAlignment}
-        onOpenFile={openFile}
-        onOpenSample={openSample}
-        onAddPrimers={handleAddPrimers}
-        onOpenSequenceInTab={openSequenceInNewTab}
-        onApplyAutoAnnotations={handleApplyAutoAnnotations}
-        onApplySangerToTab={handleApplySangerToTab}
-        onIndexQuietly={indexIntoSqliteQuietly}
-        closePrompt={closePrompt}
-        isSaving={isSaving}
-        onConfirmSave={handleConfirmSave}
-        onConfirmDontSave={handleConfirmDontSave}
-        onConfirmCancel={handleConfirmCancel}
-        onConfirmSaveAll={handleConfirmSaveAll}
-        onConfirmDontSaveAll={handleConfirmDontSaveAll}
-        safetyModal={safetyModal}
-        onCloseSafetyModal={() => setSafetyModal(null)}
-        loadingProgress={loadingProgress}
-        onCancelLoading={handleCancelLoading}
-      />
+      <ErrorBoundary>
+        <AppModals
+          activeModal={activeModal}
+          onCloseModal={() => setActiveModal(null)}
+          tabs={tabs}
+          activeId={activeId}
+          activeTab={activeTab}
+          resolvedTheme={resolvedTheme}
+          fastqInitialSource={fastqInitialSource}
+          onClearFastqSource={() => setFastqInitialSource(null)}
+          onRunAlignment={handleRunAlignment}
+          onOpenFile={openFile}
+          onOpenSample={openSample}
+          onAddPrimers={handleAddPrimers}
+          onOpenSequenceInTab={openSequenceInNewTab}
+          onApplyAutoAnnotations={handleApplyAutoAnnotations}
+          onApplySangerToTab={handleApplySangerToTab}
+          onIndexQuietly={indexIntoSqliteQuietly}
+          closePrompt={closePrompt}
+          isSaving={isSaving}
+          onConfirmSave={handleConfirmSave}
+          onConfirmDontSave={handleConfirmDontSave}
+          onConfirmCancel={handleConfirmCancel}
+          onConfirmSaveAll={handleConfirmSaveAll}
+          onConfirmDontSaveAll={handleConfirmDontSaveAll}
+          safetyModal={safetyModal}
+          onCloseSafetyModal={() => setSafetyModal(null)}
+          loadingProgress={loadingProgress}
+          onCancelLoading={handleCancelLoading}
+        />
+      </ErrorBoundary>
     </div>
   );
 }

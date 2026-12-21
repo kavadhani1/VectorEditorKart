@@ -52,6 +52,7 @@ function ChromatogramCanvas({
   const containerRef = useRef(null);
   const [hoverInfo, setHoverInfo] = useState(null);
   const [resizeTick, setResizeTick] = useState(0);
+  const channelColors = useMemo(() => getChannelColors(isDark), [isDark]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -69,7 +70,6 @@ function ChromatogramCanvas({
 
   useEffect(() => {
     if (!isVisible) return;
-    const channelColors = getChannelColors(isDark);
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container || !chromData?.aTrace?.length) return;
@@ -227,7 +227,7 @@ function ChromatogramCanvas({
     ctx.moveTo(0, topPad + plotHeight);
     ctx.lineTo(width, topPad + plotHeight);
     ctx.stroke();
-  }, [chromData, trimReport, mixedSet, scrollBp, pxPerBp, yScale, focusBp, resizeTick, isDark, isVisible]);
+  }, [chromData, trimReport, mixedSet, scrollBp, pxPerBp, yScale, focusBp, resizeTick, isDark, isVisible, channelColors]);
 
   const handleMouseMove = (e) => {
     const canvas = canvasRef.current;
