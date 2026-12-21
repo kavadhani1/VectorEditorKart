@@ -29,7 +29,7 @@ Prebuilt Windows installers (`VectorEditorKart_1.0.0_x64_en-US.msi`, `VectorEdit
 
 ## Acknowledgments & Licensing
 
-I built VectorEditorKart on top of [`@teselagen/ove`](https://github.com/TeselaGen/tg-oss) and `@teselagen/bio-parsers` (MIT License, TeselaGen Biotechnology, Inc.), together with **Tauri v2**, **React**, and **Rust-Bio**.
+I would like to thank **TeselaGen Biotechnology, Inc.** and the contributors behind **OpenVectorEditor** ([`@teselagen/ove`](https://github.com/TeselaGen/tg-oss)) and `@teselagen/bio-parsers` (MIT License) for making their vector editor and sequence parsing libraries open source—they form the foundation of the sequence editing and visualization experience in VectorEditorKart. I am also grateful to the maintainers of **Tauri v2**, **React**, and **Rust-Bio**.
 
 - **Rust-Bio citation:** Köster J. (2016). *Rust-Bio: a fast and safe bioinformatics library.* **Bioinformatics**, 32(3), 444–446. `doi:10.1093/bioinformatics/btv573`.
 
