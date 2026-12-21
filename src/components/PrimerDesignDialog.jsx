@@ -431,7 +431,12 @@ export default function PrimerDesignDialog({
         setErrorMessage(resp?.error || "Primer3 execution failed.");
       }
     } catch (err) {
-      setErrorMessage(typeof err === "string" ? err : err.message || "Failed to execute Primer3.");
+      const msg = typeof err === "string" ? err : err?.message || "Failed to execute Primer3.";
+      if (msg.includes("TOOL_NOT_INSTALLED")) {
+        setShowPrimer3Prompt(true);
+      } else {
+        setErrorMessage(msg);
+      }
     } finally {
       setLoading(false);
     }

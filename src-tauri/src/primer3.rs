@@ -140,6 +140,48 @@ pub struct Primer3Response {
     pub notice: Option<String>,
 }
 
+/// Checks whether a Windows `primer3_core.exe` statically imports MinGW runtime DLLs
+/// that are missing from its directory and system PATH (without spawning a popup-prone process).
+pub fn missing_runtime_dlls(exe: &Path) -> Vec<String> {
+    #[cfg(target_os = "windows")]
+    {
+        const MINGW_RUNTIME_DLLS: &[&str] = &[
+            "libstdc++-6.dll",
+            "libgcc_s_seh-1.dll",
+            "libwinpthread-1.dll",
+        ];
+        let Ok(bytes) = std::fs::read(exe) else {
+            return Vec::new();
+        };
+        let parent = exe.parent();
+        let path_dirs: Vec<PathBuf> = std::env::var_os("PATH")
+            .map(|p| std::env::split_paths(&p).collect())
+            .unwrap_or_default();
+
+        let mut missing = Vec::new();
+        for &dll in MINGW_RUNTIME_DLLS {
+            let needle = dll.as_bytes();
+            let is_imported = bytes.windows(needle.len() + 1).any(|w| {
+                w[needle.len()] == 0 && w[..needle.len()].eq_ignore_ascii_case(needle)
+            });
+            if !is_imported {
+                continue;
+            }
+            let in_parent = parent.map(|d| d.join(dll).is_file()).unwrap_or(false);
+            let in_path = path_dirs.iter().any(|d| d.join(dll).is_file());
+            if !in_parent && !in_path {
+                missing.push(dll.to_string());
+            }
+        }
+        missing
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = exe;
+        Vec::new()
+    }
+}
+
 /// Locates the Primer3 executable and the accompanying primer3_config directory
 pub fn find_primer3_paths() -> Option<(PathBuf, PathBuf)> {
     let mut search_dirs = Vec::new();
@@ -186,7 +228,7 @@ pub fn find_primer3_paths() -> Option<(PathBuf, PathBuf)> {
 
     for dir in search_dirs {
         let exe = dir.join(exe_name);
-        if exe.is_file() {
+        if exe.is_file() && missing_runtime_dlls(&exe).is_empty() {
             let direct_cfg = dir.join("primer3_config");
             if direct_cfg.is_dir() {
                 return Some((exe, direct_cfg));
@@ -199,7 +241,7 @@ pub fn find_primer3_paths() -> Option<(PathBuf, PathBuf)> {
             return Some((exe, direct_cfg));
         }
         let nested_bin_exe = dir.join("bin").join(exe_name);
-        if nested_bin_exe.is_file() {
+        if nested_bin_exe.is_file() && missing_runtime_dlls(&nested_bin_exe).is_empty() {
             let parent_cfg = dir.join("primer3_config");
             let bin_cfg = dir.join("bin").join("primer3_config");
             if parent_cfg.is_dir() {
@@ -515,7 +557,23 @@ fn build_excluded_region_tokens(
 /// Executes Primer3 with BoulderIO input and parses the resulting output
 pub fn run_primer3_design(input: Primer3Input) -> Result<Primer3Response, String> {
     let (exe_path, config_path) = find_primer3_paths().ok_or_else(|| {
-        "Primer3 binary not found. Please ensure primer3_core.exe is present in bin/primer3/."
+        let managed_exe = crate::tool_manager::managed_primer3_dir().map(|d| {
+            d.join(if cfg!(target_os = "windows") {
+                "primer3_core.exe"
+            } else {
+                "primer3_core"
+            })
+        });
+        if let Some(exe) = managed_exe.filter(|p| p.is_file()) {
+            let missing = missing_runtime_dlls(&exe);
+            if !missing.is_empty() {
+                return format!(
+                    "TOOL_NOT_INSTALLED: Primer3 binary is missing runtime DLLs ({}). Open External Tools & Databases to install standalone Primer3 v2.5.0.",
+                    missing.join(", ")
+                );
+            }
+        }
+        "TOOL_NOT_INSTALLED: Primer3 binary not found. Open External Tools & Databases to download or import primer3_core."
             .to_string()
     })?;
 
@@ -766,11 +824,17 @@ pub fn run_primer3_design(input: Primer3Input) -> Result<Primer3Response, String
 
     let working_dir = exe_path.parent().unwrap_or_else(|| Path::new("."));
 
-    let mut child = Command::new(&exe_path)
-        .current_dir(working_dir)
+    let mut cmd = Command::new(&exe_path);
+    cmd.current_dir(working_dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to spawn primer3_core: {}", e))?;
 
@@ -1176,5 +1240,30 @@ mod tests {
         let p = &resp.pairs[0];
         assert!(p.left.start >= 30 && p.left.end < 120, "Left must avoid excluded [0..30) and precede target: {:?}", p.left);
         assert!(p.right.start >= 160, "Right must follow target [120..160): {:?}", p.right);
+    }
+
+    #[test]
+    fn test_missing_runtime_dlls_detection() {
+        let tmp = std::env::temp_dir().join(format!(
+            "vek_p3_dll_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let static_exe = tmp.join("primer3_static.exe");
+        std::fs::write(&static_exe, b"MZ\0\0KERNEL32.dll\0msvcrt.dll\0").unwrap();
+        assert!(missing_runtime_dlls(&static_exe).is_empty());
+
+        #[cfg(target_os = "windows")]
+        {
+            let dyn_exe = tmp.join("primer3_dyn.exe");
+            std::fs::write(&dyn_exe, b"MZ\0\0libstdc++-6.dll\0KERNEL32.dll\0").unwrap();
+            assert_eq!(missing_runtime_dlls(&dyn_exe), vec!["libstdc++-6.dll".to_string()]);
+            std::fs::write(tmp.join("libstdc++-6.dll"), b"dll").unwrap();
+            assert!(missing_runtime_dlls(&dyn_exe).is_empty());
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

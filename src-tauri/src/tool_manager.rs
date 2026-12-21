@@ -11,8 +11,10 @@ pub const MUSCLE_V53_URL: &str =
     "https://github.com/rcedgar/muscle/releases/download/v5.3/muscle-win64.v5.3.exe";
 pub const MUSCLE_V53_SHA256: &str =
     "a86637db99deb3efa1cb6762c4e3160ca33644608270eb167e4214f1f9409711";
-pub const PRIMER3_V261_URL: &str =
-    "https://github.com/primer3-org/primer3/releases/download/v2.6.1/primer3-2.6.1_exe_for_windows.zip";
+pub const PRIMER3_V250_URL: &str =
+    "https://github.com/primer3-org/primer3/releases/download/v2.5.0/primer3_v2_5_0_exe_for_windows.zip";
+pub const PRIMER3_V250_SHA256: &str =
+    "1854b481ad15a574aa5cdeaded0c578ae57ff6657e3a41ae2c8729d1b6533c56";
 
 static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -131,17 +133,27 @@ pub fn get_all_tool_statuses() -> Vec<ToolComponentStatus> {
     let muscle_found = crate::pipeline::find_muscle_binary();
     let db_found = crate::auto_annotate::find_installed_feature_db_path();
 
+    let broken_managed_missing: Vec<String> = if primer3_found.is_none() {
+        managed_primer3_dir()
+            .map(|d| d.join(if cfg!(target_os = "windows") { "primer3_core.exe" } else { "primer3_core" }))
+            .filter(|exe| exe.is_file())
+            .map(|exe| crate::primer3::missing_runtime_dlls(&exe))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
     vec![
         ToolComponentStatus {
             id: "primer3".to_string(),
             name: "Primer3 (primer3_core.exe)".to_string(),
-            version: "v2.6.1".to_string(),
-            license: "GPL-2.0-or-later (includes MinGW runtime DLLs)".to_string(),
+            version: "v2.5.0".to_string(),
+            license: "GPL-2.0-or-later".to_string(),
             homepage_url: "https://github.com/primer3-org/primer3".to_string(),
             suggested_repo_url: "https://github.com/primer3-org/primer3".to_string(),
-            download_url: Some(PRIMER3_V261_URL.to_string()),
-            expected_sha256: None,
-            approx_size_label: "~5 MB zip".to_string(),
+            download_url: Some(PRIMER3_V250_URL.to_string()),
+            expected_sha256: Some(PRIMER3_V250_SHA256.to_string()),
+            approx_size_label: "~3.9 MB zip".to_string(),
             can_auto_download: cfg!(target_os = "windows"),
             installed: primer3_found.is_some(),
             install_path: primer3_found.as_ref().map(|(e, _)| e.to_string_lossy().to_string()),
@@ -150,8 +162,15 @@ pub fn get_all_tool_statuses() -> Vec<ToolComponentStatus> {
                 .and_then(|(e, _)| e.parent())
                 .map(dir_size_bytes)
                 .unwrap_or(0),
-            note: "Official upstream Windows release archive; invoked as a separate CLI process."
-                .to_string(),
+            note: if !broken_managed_missing.is_empty() {
+                format!(
+                    "Existing primer3_core.exe is missing runtime DLLs ({}). Click Download & Install to replace it with standalone Primer3 v2.5.0.",
+                    broken_managed_missing.join(", ")
+                )
+            } else {
+                "Standalone official Windows release archive (SHA-256 verified); invoked as a separate CLI process."
+                    .to_string()
+            },
         },
         ToolComponentStatus {
             id: "muscle".to_string(),
@@ -362,30 +381,77 @@ fn stage_extracted_muscle(dir: &Path, exe_name: &str) -> Result<PathBuf, String>
     Ok(direct)
 }
 
-fn flatten_nested_primer3(dest_dir: &Path) -> Result<PathBuf, String> {
+fn collect_files_by_ext_recursive(dir: &Path, ext_lower: &str, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            let matches = p
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|e| e.eq_ignore_ascii_case(ext_lower))
+                .unwrap_or(false);
+            if matches {
+                out.push(p);
+            }
+        } else if p.is_dir() {
+            collect_files_by_ext_recursive(&p, ext_lower, out);
+        }
+    }
+}
+
+fn flatten_nested_primer3(dest_dir: &Path, prune_nested: bool) -> Result<PathBuf, String> {
     let exe_name = if cfg!(target_os = "windows") {
         "primer3_core.exe"
     } else {
         "primer3_core"
     };
     let direct = dest_dir.join(exe_name);
+    let found_opt = find_file_recursive(dest_dir, &|p| {
+        p.file_name()
+            .and_then(|s| s.to_str())
+            .map(|n| n.eq_ignore_ascii_case(exe_name) || n.eq_ignore_ascii_case("primer3_core"))
+            .unwrap_or(false)
+    });
     if !direct.is_file() {
-        let found = find_file_recursive(dest_dir, &|p| {
-            p.file_name()
-                .and_then(|s| s.to_str())
-                .map(|n| n.eq_ignore_ascii_case(exe_name) || n.eq_ignore_ascii_case("primer3_core"))
-                .unwrap_or(false)
-        })
-        .ok_or_else(|| format!("Archive/folder did not contain {}.", exe_name))?;
-        fs::copy(&found, &direct)
+        let found = found_opt
+            .as_ref()
+            .ok_or_else(|| format!("Archive/folder did not contain {}.", exe_name))?;
+        fs::copy(found, &direct)
             .map_err(|e| format!("Failed to stage {}: {}", exe_name, e))?;
     }
     set_executable_permissions(&direct);
+
+    // Stage any companion runtime DLLs (e.g. from custom MinGW Primer3 builds) alongside primer3_core.exe
+    let mut dlls = Vec::new();
+    collect_files_by_ext_recursive(dest_dir, "dll", &mut dlls);
+    for dll in dlls {
+        if let Some(name) = dll.file_name() {
+            let dst = dest_dir.join(name);
+            if dll != dst && !dst.is_file() {
+                let _ = fs::copy(&dll, &dst);
+            }
+        }
+    }
 
     let direct_cfg = dest_dir.join("primer3_config");
     if !direct_cfg.is_dir() {
         if let Some(found_cfg) = find_dir_recursive(dest_dir, "primer3_config") {
             copy_dir_recursive(&found_cfg, &direct_cfg)?;
+        }
+    }
+
+    // Remove redundant nested archive subtrees once exe, DLLs, and primer3_config are staged at root
+    if prune_nested {
+        if let Ok(entries) = fs::read_dir(dest_dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_dir() && p != direct_cfg {
+                    let _ = fs::remove_dir_all(&p);
+                }
+            }
         }
     }
     Ok(direct)
@@ -513,19 +579,54 @@ pub fn download_from_url(
             fs::create_dir_all(&dir).map_err(|e| format!("Failed to create dir: {}", e))?;
             let zip_path = dir.join("primer3.zip.part");
             let (bytes, sha256) = download_url_to_file(app, id, &clean_url, &zip_path)?;
+            let is_official = clean_url == PRIMER3_V250_URL;
+            let checksum_verified = if is_official {
+                if !sha256.eq_ignore_ascii_case(PRIMER3_V250_SHA256) {
+                    let _ = fs::remove_file(&zip_path);
+                    let _ = fs::remove_dir_all(&dir);
+                    return Err(format!(
+                        "SHA-256 mismatch for Primer3 v2.5.0 (expected {}, got {}). Download discarded.",
+                        PRIMER3_V250_SHA256, sha256
+                    ));
+                }
+                true
+            } else {
+                false
+            };
             emit_progress(app, id, "extracting", bytes, Some(bytes), "Extracting Primer3 archive...");
             let extract_res = extract_zip_safely(&zip_path, &dir);
             let _ = fs::remove_file(&zip_path);
-            extract_res?;
-            let exe_path = flatten_nested_primer3(&dir)?;
+            if let Err(e) = extract_res {
+                let _ = fs::remove_dir_all(&dir);
+                return Err(e);
+            }
+            let exe_path = match flatten_nested_primer3(&dir, true) {
+                Ok(p) => p,
+                Err(e) => {
+                    let _ = fs::remove_dir_all(&dir);
+                    return Err(e);
+                }
+            };
+            let missing_dlls = crate::primer3::missing_runtime_dlls(&exe_path);
+            if !missing_dlls.is_empty() {
+                let _ = fs::remove_dir_all(&dir);
+                return Err(format!(
+                    "Downloaded Primer3 binary requires missing Windows runtime DLLs ({}) that were not included in the archive. Use the built-in standalone Primer3 v2.5.0 download or supply an archive containing those DLLs.",
+                    missing_dlls.join(", ")
+                ));
+            }
             emit_progress(app, id, "done", bytes, Some(bytes), "Primer3 installed.");
             Ok(ToolActionResult {
                 id: id.to_string(),
                 installed: true,
                 install_path: exe_path.to_string_lossy().to_string(),
                 sha256: Some(sha256),
-                checksum_verified: false,
-                message: "Primer3 archive downloaded and extracted.".to_string(),
+                checksum_verified,
+                message: if checksum_verified {
+                    "Standalone Primer3 v2.5.0 downloaded and SHA-256 verified.".to_string()
+                } else {
+                    "Primer3 archive downloaded from custom URL and validated.".to_string()
+                },
             })
         }
         "feature_db" => {
@@ -568,7 +669,7 @@ pub fn download_component(
             if !cfg!(target_os = "windows") {
                 return Err("Auto-download is configured for Windows x64; install `primer3_core` locally or use a custom URL.".to_string());
             }
-            download_from_url(app, id, PRIMER3_V261_URL, None)
+            download_from_url(app, id, PRIMER3_V250_URL, None)
         }
         "feature_db" => Err(
             "The feature database has no bundled default URL due to third-party dataset terms. Upload a local JSON file or enter your own JSON URL."
@@ -663,7 +764,21 @@ pub fn import_local_component(
                 let _ = fs::remove_dir_all(&dir);
             }
             copy_dir_recursive(&src_dir, &dir)?;
-            let installed_exe = flatten_nested_primer3(&dir)?;
+            let installed_exe = match flatten_nested_primer3(&dir, false) {
+                Ok(p) => p,
+                Err(e) => {
+                    let _ = fs::remove_dir_all(&dir);
+                    return Err(e);
+                }
+            };
+            let missing_dlls = crate::primer3::missing_runtime_dlls(&installed_exe);
+            if !missing_dlls.is_empty() {
+                let _ = fs::remove_dir_all(&dir);
+                return Err(format!(
+                    "Imported Primer3 folder is missing required runtime DLLs ({}) alongside primer3_core.exe.",
+                    missing_dlls.join(", ")
+                ));
+            }
             Ok(ToolActionResult {
                 id: id.to_string(),
                 installed: true,

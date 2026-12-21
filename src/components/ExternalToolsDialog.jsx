@@ -2,7 +2,7 @@
  * ExternalToolsDialog.jsx
  * Reusable manager & contextual first-use install prompt for optional third-party
  * tools and user-supplied annotation databases kept outside the AGPL-3.0 bundle:
- *   - Official Online Import (MUSCLE v5.3 SHA-256 verified, Primer3 v2.6.1 archive)
+ *   - Official Online Import (MUSCLE v5.3 & Primer3 v2.5.0 SHA-256 verified)
  *   - Local File / Folder Import (works completely offline)
  *   - User-Entered Web Address (URL) with gray source-repository suggestion
  *   - Replace / Merge toggle exclusively for Auto-Annotate feature_db uploads
@@ -29,11 +29,11 @@ const DEFAULT_FALLBACK_ITEMS = [
   {
     id: "primer3",
     name: "Primer3 (primer3_core.exe)",
-    version: "v2.6.1",
-    license: "GPL-2.0-or-later (includes MinGW runtime DLLs)",
+    version: "v2.5.0",
+    license: "GPL-2.0-or-later",
     homepageUrl: "https://github.com/primer3-org/primer3",
     suggestedRepoUrl: "https://github.com/primer3-org/primer3",
-    approxSizeLabel: "~5 MB zip",
+    approxSizeLabel: "~3.9 MB zip",
     canAutoDownload: false,
     installed: false,
     diskBytes: 0,
