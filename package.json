@@ -1,0 +1,33 @@
+{
+  "name": "vectoreditorkart",
+  "version": "1.0.0",
+  "description": "VectorEditorKart - Multi-tab plasmid, cloning, and genome analysis desktop workspace",
+  "author": "kavadhani1",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kavadhani1/VectorEditorKart.git"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prebuild": "node scripts/patch_ove.cjs",
+    "dev": "vite --port 5700",
+    "build": "vite build",
+    "preview": "vite preview --port 5700",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@teselagen/bio-parsers": "0.4.37",
+    "@teselagen/ove": "0.8.42",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/cli": "^2.11.4",
+    "@vitejs/plugin-react": "^4.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^5.4.8"
+  }
+}

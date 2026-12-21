@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Vite / Frontend build output
+dist/
+
+# Tauri / Cargo build output
+src-tauri/target/
+src-tauri/gen/
+
+# Packaged binaries & GitHub Release artifacts (upload via GitHub Releases instead of Git)
+release/
+
+# Third-party external tools & user-supplied annotation databases (downloaded/imported on demand)
+src-tauri/bin/
+src-tauri/binaries/
+src-tauri/data/auto_annotate_features.json
+public/data/auto_annotate_features.json
+
+# Logs & Environment
+VEK-Test/
+*.log
+.env
+.env.local
+.DS_Store
+Thumbs.db
