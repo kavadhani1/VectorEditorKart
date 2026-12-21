@@ -57,23 +57,3 @@ VectorEditorKart/
 ├── tsconfig.json                   # TypeScript checking configuration
 └── vite.config.js                  # Vite build & worker configuration
 ```
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-- **Node.js**: v18+ (`npm`)
-- **Rust**: `rustc` / `cargo` (MSVC 64-bit on Windows)
-
-### Development
-```bash
-npm install
-npm run tauri dev
-```
-
-### Production & GitHub Releases
-```bash
-npm run tauri build
-```
-Compiled executables/installers are generated under `src-tauri/target/release/`. Place distribution bundles in `release/` locally and upload them to **GitHub Releases** on <https://github.com/kavadhani1/VectorEditorKart/releases> (`release/` is excluded from Git commits via `.gitignore`). Complete corresponding source code for every release tag is hosted in this repository under `AGPL-3.0-or-later`.
