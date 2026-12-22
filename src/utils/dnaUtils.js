@@ -369,3 +369,91 @@ export function translateDnaRange(sequence, start0, end0, { frame = 1, circular 
     codons: protein.length,
   };
 }
+
+/**
+ * Normalizes annotation strand direction from `.strand` or `.forward`.
+ */
+export function normalizeAnnotationStrand(ann) {
+  if (!ann) return 1;
+  if (ann.strand !== undefined && ann.strand !== null && ann.strand !== "") {
+    return Number(ann.strand) >= 0 ? 1 : -1;
+  }
+  if (typeof ann.forward === "boolean") {
+    return ann.forward ? 1 : -1;
+  }
+  return 1;
+}
+
+/**
+ * Extracts the oriented DNA sequence for an annotation on `parentSequence`,
+ * handling circular origin-wrapping coordinates (`end < start`) and `-1` strand.
+ */
+export function extractAnnotationSequence(parentSequence, ann) {
+  const seq = String(parentSequence || "");
+  const seqLen = seq.length;
+  if (!seqLen || !ann) return "";
+  const start = Number(ann.start);
+  const end = Number(ann.end);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < 0) {
+    return "";
+  }
+  const s = ((Math.trunc(start) % seqLen) + seqLen) % seqLen;
+  const e = ((Math.trunc(end) % seqLen) + seqLen) % seqLen;
+  const rawSlice =
+    s <= e ? seq.slice(s, e + 1) : `${seq.slice(s)}${seq.slice(0, e + 1)}`;
+  const strand = normalizeAnnotationStrand(ann);
+  return (strand < 0 ? reverseComplement(rawSlice) : rawSlice).toUpperCase();
+}
+
+/**
+ * Builds a canonical key over normalized annotation name, coordinates `(start, end, strand)`,
+ * and sequence (`entry.matchedSequence || entry.sequence` or extracted sequence slice).
+ */
+export function getAnnotationDedupKey(entry, parentSequence = "") {
+  if (!entry) return "";
+  const name = String(entry.name || "").trim().toLowerCase();
+  const start = Number(entry.start);
+  const end = Number(entry.end);
+  const strand = normalizeAnnotationStrand(entry);
+  const explicitSeq = String(entry.matchedSequence || entry.sequence || "")
+    .replace(/\s+/g, "")
+    .toUpperCase();
+  const parentSlice = extractAnnotationSequence(parentSequence, entry);
+  const seqKey = explicitSeq || parentSlice;
+  return `${name}\0${start}\0${end}\0${strand}\0${seqKey}`;
+}
+
+/**
+ * Filters candidate annotations so entries identical in name, coordinates, and sequence
+ * (either within `candidates` or against `existingFeatures`) produce only one annotation.
+ */
+export function deduplicateAutoAnnotations(
+  candidates = [],
+  { existingFeatures = [], parentSequence = "" } = {}
+) {
+  const seenKeys = new Set();
+  for (const existing of existingFeatures || []) {
+    if (!existing) continue;
+    const key = getAnnotationDedupKey(existing, parentSequence);
+    if (key) seenKeys.add(key);
+  }
+
+  const unique = [];
+  const duplicates = [];
+  for (const item of candidates || []) {
+    if (!item) continue;
+    const key = getAnnotationDedupKey(item, parentSequence);
+    if (key && seenKeys.has(key)) {
+      duplicates.push(item);
+      continue;
+    }
+    if (key) seenKeys.add(key);
+    unique.push(item);
+  }
+
+  return {
+    unique,
+    duplicates,
+    skippedCount: duplicates.length,
+  };
+}

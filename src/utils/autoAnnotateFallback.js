@@ -918,7 +918,14 @@ function circularOverlapBp(s1, e1, s2, e2, seqLen) {
   return ov;
 }
 
-function selectHits(lib, rawHits, seqLen, resolveOverlaps) {
+function extractOrientedDnaSlice(norm, start, end, strand) {
+  const seqLen = norm ? norm.length : 0;
+  if (!seqLen || start < 0 || end < 0 || start >= seqLen || end >= seqLen) return "";
+  const raw = start <= end ? norm.slice(start, end + 1) : norm.slice(start) + norm.slice(0, end + 1);
+  return strand < 0 ? reverseComplement(raw) : raw;
+}
+
+function selectHits(lib, norm, rawHits, seqLen, resolveOverlaps) {
   rawHits.sort((a, b) => b.score - a.score || (b.rawEnd - b.rawStart) - (a.rawEnd - a.rawStart));
 
   const deduped = [];
@@ -948,6 +955,7 @@ function selectHits(lib, rawHits, seqLen, resolveOverlaps) {
     } else {
       const nameLower = meta.name.toLowerCase();
       const sameLocusSameName = deduped.some((existing) => {
+        if (existing.strand !== r.strand) return false;
         if (existing.name.toLowerCase() !== nameLower) return false;
         const ov = circularOverlapBp(start, end, existing.start, existing.end, seqLen);
         return ov * 10 >= Math.min(matchLength, existing.matchLength) * 8;
@@ -973,6 +981,7 @@ function selectHits(lib, rawHits, seqLen, resolveOverlaps) {
       color: meta.color,
       blurb: meta.blurb || "",
       aliases: meta.aliases || [],
+      sequence: extractOrientedDnaSlice(norm, start, end, r.strand),
     });
   }
 
@@ -1027,7 +1036,7 @@ export function annotateWithLibrary(lib, request) {
     }
   }
 
-  const hits = selectHits(lib, rawHits, seqLen, resolveOverlaps);
+  const hits = selectHits(lib, norm, rawHits, seqLen, resolveOverlaps);
   const elapsedMs = Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0);
 
   return {

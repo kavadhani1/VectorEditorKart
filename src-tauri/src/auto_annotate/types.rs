@@ -108,6 +108,7 @@ pub struct AutoAnnotateHit {
     pub color: String,
     pub blurb: String,
     pub aliases: Vec<String>,
+    pub sequence: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

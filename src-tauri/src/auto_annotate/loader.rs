@@ -539,11 +539,14 @@ pub(super) fn load_feature_library() -> Result<FeatureLibrary, String> {
             }
         }
     }
-    let mut db = parsed.ok_or_else(|| {
+    let db = parsed.ok_or_else(|| {
         "DATABASE_NOT_INSTALLED: Auto-Annotate feature database (auto_annotate_features.json) is not installed. Import a local JSON database via External Tools & Databases."
             .to_string()
     })?;
+    compile_feature_library(db)
+}
 
+pub(super) fn compile_feature_library(mut db: FeatureDbFile) -> Result<FeatureLibrary, String> {
     // Move sequences into compact byte/AA vectors and drop duplicate Strings from feature metadata
     let dna_seqs: Vec<Vec<u8>> = db
         .dna_features

@@ -9,6 +9,11 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import WindowedList from "./WindowedList.jsx";
 import ExternalToolsDialog from "./ExternalToolsDialog.jsx";
+import {
+  normalizeAnnotationStrand,
+  extractAnnotationSequence,
+  deduplicateAutoAnnotations,
+} from "../utils/dnaUtils.js";
 
 function hasTauriIpc() {
   return (
@@ -32,17 +37,31 @@ function getExistingFeaturesList(sequenceData) {
   return Object.values(sequenceData.features);
 }
 
-function isSameLocusFeature(hit, existingList) {
+function isSameLocusFeature(hit, existingList, parentSequence = "") {
+  const hitStrand = normalizeAnnotationStrand(hit);
+  const hitSeq = String(hit.sequence || extractAnnotationSequence(parentSequence, hit) || "")
+    .replace(/\s+/g, "")
+    .toUpperCase();
+  const hitName = String(hit.name || "").trim().toLowerCase();
+  const hitAppliedName = `${hitName}${hit.fragment ? " (fragment)" : ""}`;
+
   return existingList.some((ex) => {
     if (!ex) return false;
     const sameCoords =
       Number(ex.start) === Number(hit.start) &&
       Number(ex.end) === Number(hit.end) &&
-      Number(ex.strand ?? 1) === Number(hit.strand ?? 1);
+      normalizeAnnotationStrand(ex) === hitStrand;
     if (!sameCoords) return false;
+
+    if (parentSequence && hitSeq) {
+      const exSeq = String(ex.matchedSequence || ex.sequence || extractAnnotationSequence(parentSequence, ex) || "")
+        .replace(/\s+/g, "")
+        .toUpperCase();
+      if (exSeq && exSeq !== hitSeq) return false;
+    }
+
     const exName = String(ex.name || "").trim().toLowerCase();
-    const hitName = String(hit.name || "").trim().toLowerCase();
-    if (exName === hitName) return true;
+    if (exName === hitName || exName === hitAppliedName) return true;
     return (hit.aliases || []).some((a) => String(a).trim().toLowerCase() === exName);
   });
 }
@@ -127,7 +146,7 @@ export default function AutoAnnotateDialog({
 
       const initialSelected = new Set();
       (res.hits || []).forEach((hit, idx) => {
-        if (!isSameLocusFeature(hit, existingFeatures) || replaceExisting) {
+        if (!isSameLocusFeature(hit, existingFeatures, sequenceData?.sequence || "") || replaceExisting) {
           initialSelected.add(hitKey(hit, idx));
         }
       });
@@ -210,12 +229,13 @@ export default function AutoAnnotateDialog({
 
   const indexedHits = useMemo(() => {
     const raw = scanResult?.hits || [];
+    const parentSeq = sequenceData?.sequence || "";
     return raw.map((hit, idx) => ({
       hit,
       key: hitKey(hit, idx),
-      alreadyExists: isSameLocusFeature(hit, existingFeatures),
+      alreadyExists: isSameLocusFeature(hit, existingFeatures, parentSeq),
     }));
-  }, [scanResult, existingFeatures, hitKey]);
+  }, [scanResult, existingFeatures, hitKey, sequenceData?.sequence]);
 
   const filteredHits = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -258,14 +278,15 @@ export default function AutoAnnotateDialog({
     setSelectedIds(next);
   };
 
-  const handleApply = () => {
-    const chosen = indexedHits
+  const selectedPlan = useMemo(() => {
+    const chosenCandidates = indexedHits
       .filter((item) => selectedIds.has(item.key))
-      .map(({ hit }, idx) => {
+      .map(({ hit, key }, idx) => {
         const suffix = hit.fragment ? " (fragment)" : "";
         const aliasText =
           hit.aliases && hit.aliases.length > 0 ? ` | Aliases: ${hit.aliases.join(", ")}` : "";
         return {
+          _hitKey: key,
           id: `auto_${Date.now()}_${idx}_${hit.start}_${hit.end}`,
           name: `${hit.name}${suffix}`,
           start: hit.start,
@@ -276,11 +297,28 @@ export default function AutoAnnotateDialog({
           color: hit.color || "#38bdf8",
           annotationType: "feature",
           notes: `[${hit.source} · ${hit.matchKind}] ${hit.percentIdentity}% id, ${hit.percentCoverage}% cov${aliasText}${hit.blurb ? ` — ${hit.blurb}` : ""}`,
+          matchedSequence: hit.sequence || "",
         };
       });
 
+    return deduplicateAutoAnnotations(chosenCandidates, {
+      existingFeatures: replaceExisting ? [] : existingFeatures,
+      parentSequence: sequenceData?.sequence || "",
+    });
+  }, [indexedHits, selectedIds, replaceExisting, existingFeatures, sequenceData?.sequence]);
+
+  const duplicateSelectedKeys = useMemo(
+    () => new Set(selectedPlan.duplicates.map((item) => item._hitKey)),
+    [selectedPlan.duplicates]
+  );
+
+  const handleApply = () => {
+    const chosen = selectedPlan.unique.map(({ _hitKey, matchedSequence, ...feature }) => feature);
+
     if (onApplyFeatures) {
-      onApplyFeatures(chosen, replaceExisting);
+      onApplyFeatures(chosen, replaceExisting, {
+        skippedDuplicates: selectedPlan.skippedCount,
+      });
     }
     onClose();
   };
@@ -288,6 +326,8 @@ export default function AutoAnnotateDialog({
   if (!isOpen) return null;
 
   const selectedCount = selectedIds.size;
+  const uniqueSelectedCount = selectedPlan.unique.length;
+  const skippedDuplicateCount = selectedPlan.skippedCount;
   const totalHits = indexedHits.length;
 
   return (
@@ -540,6 +580,14 @@ export default function AutoAnnotateDialog({
                         {alreadyExists && !replaceExisting && (
                           <span className="auto-annotate-tag existing">existing</span>
                         )}
+                        {checked && duplicateSelectedKeys.has(key) && !(alreadyExists && !replaceExisting) && (
+                          <span
+                            className="auto-annotate-tag existing"
+                            title="Identical in name, coordinates, and sequence to another selected entry — only one annotation will be added"
+                          >
+                            duplicate
+                          </span>
+                        )}
                       </div>
                       <span className="auto-annotate-type-pill">{hit.featureType}</span>
                       <span className="auto-annotate-mono">{formatCoords1Based(hit.start, hit.end)}</span>
@@ -617,6 +665,14 @@ export default function AutoAnnotateDialog({
                                   already annotated
                                 </span>
                               )}
+                              {checked && duplicateSelectedKeys.has(key) && !(alreadyExists && !replaceExisting) && (
+                                <span
+                                  className="auto-annotate-tag existing"
+                                  title="Identical in name, coordinates, and sequence to another selected entry — only one annotation will be added"
+                                >
+                                  duplicate (skipped)
+                                </span>
+                              )}
                             </div>
                             {hit.blurb && (
                               <div className="auto-annotate-blurb" title={hit.blurb}>
@@ -680,7 +736,9 @@ export default function AutoAnnotateDialog({
               disabled={loading || selectedCount === 0}
               onClick={handleApply}
             >
-              ✓ Add {selectedCount} Selected Feature{selectedCount === 1 ? "" : "s"}
+              {skippedDuplicateCount > 0
+                ? `✓ Add ${uniqueSelectedCount} Feature${uniqueSelectedCount === 1 ? "" : "s"} (${skippedDuplicateCount} duplicate${skippedDuplicateCount === 1 ? "" : "s"} skipped)`
+                : `✓ Add ${uniqueSelectedCount} Selected Feature${uniqueSelectedCount === 1 ? "" : "s"}`}
             </button>
           </div>
         </div>

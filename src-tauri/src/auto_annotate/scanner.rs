@@ -796,8 +796,34 @@ pub(super) fn circular_overlap_bp(s1: usize, e1: usize, s2: usize, e2: usize, se
     ov
 }
 
+pub(super) fn extract_oriented_dna_slice(
+    norm: &[u8],
+    start: usize,
+    end: usize,
+    strand: i32,
+) -> String {
+    let seq_len = norm.len();
+    if seq_len == 0 || start >= seq_len || end >= seq_len {
+        return String::new();
+    }
+    let raw = if start <= end {
+        String::from_utf8_lossy(&norm[start..=end]).into_owned()
+    } else {
+        let mut s = String::with_capacity((seq_len - start) + end + 1);
+        s.push_str(&String::from_utf8_lossy(&norm[start..]));
+        s.push_str(&String::from_utf8_lossy(&norm[..=end]));
+        s
+    };
+    if strand < 0 {
+        reverse_complement_str(&raw)
+    } else {
+        raw
+    }
+}
+
 pub(super) fn select_hits(
     lib: &FeatureLibrary,
+    norm: &[u8],
     mut raw_hits: Vec<RawHit>,
     seq_len: usize,
     resolve_overlaps: bool,
@@ -861,9 +887,10 @@ pub(super) fn select_hits(
                 continue;
             }
         } else {
-            // Even when keeping overlapping features, collapse identical-locus variants from same name.
+            // Even when keeping overlapping features, collapse identical-locus variants from same name & strand.
             let same_locus_same_name = deduped.iter().any(|existing| {
-                existing.name.eq_ignore_ascii_case(&name)
+                existing.strand == r.strand
+                    && existing.name.eq_ignore_ascii_case(&name)
                     && circular_overlap_bp(start, end, existing.start, existing.end, seq_len)
                         * 10
                         >= match_length.min(existing.match_length) * 8
@@ -878,6 +905,8 @@ pub(super) fn select_hits(
         } else {
             "DNA".to_string()
         };
+
+        let sequence = extract_oriented_dna_slice(norm, start, end, r.strand);
 
         deduped.push(AutoAnnotateHit {
             id,
@@ -897,6 +926,7 @@ pub(super) fn select_hits(
             color,
             blurb,
             aliases,
+            sequence,
         });
     }
 
@@ -1016,7 +1046,7 @@ pub fn annotate_sequence(req: AutoAnnotateRequest) -> Result<AutoAnnotateRespons
         }
     }
 
-    let hits = select_hits(&lib, raw_hits, seq_len, resolve_overlaps);
+    let hits = select_hits(&lib, &norm, raw_hits, seq_len, resolve_overlaps);
     let elapsed_ms = started.elapsed().as_millis() as u64;
 
     Ok(AutoAnnotateResponse {

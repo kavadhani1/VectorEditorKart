@@ -249,3 +249,56 @@ use super::*;
         assert_eq!(parsed_ml.dna_features.len(), 1);
         assert_eq!(parsed_ml.dna_features[0].blurb, "line one\nline two");
     }
+
+    #[test]
+    fn test_hit_populates_oriented_dna_sequence() {
+        let linear = b"AAACCCGGGTTT";
+        assert_eq!(extract_oriented_dna_slice(linear, 3, 5, 1), "CCC");
+        assert_eq!(extract_oriented_dna_slice(linear, 3, 5, -1), "GGG");
+        // Circular wrap across end->start on strand +1 and -1
+        assert_eq!(extract_oriented_dna_slice(linear, 9, 2, 1), "TTTAAA");
+        assert_eq!(extract_oriented_dna_slice(linear, 9, 2, -1), "TTTAAA");
+
+        let db = r##"{
+            "metadata": {
+                "sources": ["TestDB"],
+                "snapgene_version": "test",
+                "fpbase_version": "test",
+                "dna_count": 1,
+                "protein_count": 0
+            },
+            "dna_features": [
+                {
+                    "id": "t7_1",
+                    "name": "T7_prom",
+                    "feature_type": "promoter",
+                    "seq": "TAATACGACTCACTATAGGG",
+                    "blurb": "",
+                    "color": "#38bdf8",
+                    "source": "TestDB",
+                    "priority": 100
+                }
+            ],
+            "protein_features": []
+        }"##;
+        let db_parsed: FeatureDbFile = serde_json::from_str(db).expect("parse synthetic library");
+        let lib = compile_feature_library(db_parsed).expect("compile synthetic library");
+        assert_eq!(lib.dna_features.len(), 1);
+
+        let rev = reverse_complement_str("TAATACGACTCACTATAGGG");
+        let seq = format!("AAAAA{}TTTTT", rev);
+        let hits = {
+            let norm = normalize_dna_input(&seq);
+            let ext_fwd = norm.clone();
+            let fwd_str = std::str::from_utf8(&ext_fwd).unwrap().to_string();
+            let ext_rc_str = reverse_complement_str(&fwd_str);
+            let mut ws = DpWorkspace::new();
+            let mut raw = Vec::new();
+            scan_dna_strand(&lib, &ext_fwd, norm.len(), 1, 15, 85.0, 50.0, false, &mut ws, &mut raw);
+            scan_dna_strand(&lib, ext_rc_str.as_bytes(), norm.len(), -1, 15, 85.0, 50.0, false, &mut ws, &mut raw);
+            select_hits(&lib, &norm, raw, norm.len(), true)
+        };
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].strand, -1);
+        assert_eq!(hits[0].sequence, "TAATACGACTCACTATAGGG");
+    }

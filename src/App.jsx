@@ -47,7 +47,11 @@ import {
 } from "./utils/versionHistory.js";
 import { clearSession } from "./utils/storage.js";
 import { SAMPLE_PLASMIDS, sampleToSequenceData } from "./utils/samplePlasmids.js";
-import { reverseComplement, shouldReverseComplement } from "./utils/dnaUtils.js";
+import {
+  reverseComplement,
+  shouldReverseComplement,
+  deduplicateAutoAnnotations,
+} from "./utils/dnaUtils.js";
 
 // OVE & App stylesheets
 import "@teselagen/ove/ove.css";
@@ -1129,25 +1133,14 @@ export default function App() {
     }
   }, [updateSequence]);
 
-  const handleApplyAutoAnnotations = useCallback((newFeatures, replaceExisting = false) => {
+  const handleApplyAutoAnnotations = useCallback((newFeatures, replaceExisting = false, meta = {}) => {
     const currentTab = tabs.find((t) => t.id === activeId);
     if (!currentTab || !newFeatures) return;
-    if (newFeatures.length === 0 && !replaceExisting) return;
+    const preSkipped = Number(meta?.skippedDuplicates || 0);
+    if (newFeatures.length === 0 && !replaceExisting && preSkipped === 0) return;
     const entry = window._oveTabStores?.[currentTab.id];
     const liveSeq = entry?.store?.getState()?.VectorEditor?.[entry?.editorName]?.sequenceData || currentTab.sequenceData;
     if (!liveSeq) return;
-
-    // Record checkpoint BEFORE applying auto-annotations so user can undo anytime
-    recordCheckpoint({
-      docKey: getDocumentHistoryKey(currentTab),
-      fileName: currentTab.name,
-      label: `Before Auto-Annotate (+${newFeatures.length})`,
-      reason: "auto-annotate",
-      sequenceData: liveSeq,
-      force: true,
-    })
-      .then(() => setHistoryRefreshTick((x) => x + 1))
-      .catch(() => {});
 
     const existing = replaceExisting
       ? []
@@ -1157,7 +1150,34 @@ export default function App() {
       ? Object.values(liveSeq.features)
       : [];
 
-    const updatedFeatures = [...existing, ...newFeatures];
+    const { unique: uniqueNewFeatures, skippedCount } = deduplicateAutoAnnotations(newFeatures, {
+      existingFeatures: existing,
+      parentSequence: liveSeq.sequence || "",
+    });
+    const totalSkipped = preSkipped + skippedCount;
+
+    if (uniqueNewFeatures.length === 0 && !replaceExisting) {
+      if (window.toastr && totalSkipped > 0) {
+        window.toastr.info(
+          `No duplicate annotations added — ${totalSkipped} identical ${totalSkipped === 1 ? "entry" : "entries"} already present.`
+        );
+      }
+      return;
+    }
+
+    // Record checkpoint BEFORE applying auto-annotations so user can undo anytime
+    recordCheckpoint({
+      docKey: getDocumentHistoryKey(currentTab),
+      fileName: currentTab.name,
+      label: `Before Auto-Annotate (+${uniqueNewFeatures.length})`,
+      reason: "auto-annotate",
+      sequenceData: liveSeq,
+      force: true,
+    })
+      .then(() => setHistoryRefreshTick((x) => x + 1))
+      .catch(() => {});
+
+    const updatedFeatures = [...existing, ...uniqueNewFeatures];
     const updatedSeq = {
       ...liveSeq,
       features: updatedFeatures,
@@ -1171,8 +1191,12 @@ export default function App() {
 
     updateSequence(currentTab.id, updatedSeq);
     if (window.toastr) {
+      const skipSuffix =
+        totalSkipped > 0
+          ? ` (${totalSkipped} identical duplicate${totalSkipped === 1 ? "" : "s"} skipped)`
+          : "";
       window.toastr.success(
-        `Added ${newFeatures.length} annotated feature${newFeatures.length === 1 ? "" : "s"} to ${liveSeq.name || "sequence"}.`
+        `Added ${uniqueNewFeatures.length} annotated feature${uniqueNewFeatures.length === 1 ? "" : "s"} to ${liveSeq.name || "sequence"}${skipSuffix}.`
       );
     }
   }, [activeId, tabs, updateSequence]);
