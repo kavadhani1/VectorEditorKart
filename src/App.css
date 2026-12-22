@@ -615,6 +615,12 @@ html.vek-dark .bp3-menu-item {
 html.vek-dark .bp3-menu-item:hover {
   background: var(--vek-bg-hover) !important;
 }
+/* Prevent Blueprint Tooltip wrappers around disabled menu items from wrapping side-by-side */
+.bp3-menu > .bp3-popover-wrapper,
+.bp3-menu > .bp3-popover-wrapper > .bp3-popover-target {
+  display: block !important;
+  width: 100% !important;
+}
 html.vek-dark .bp3-input,
 html.vek-dark .bp3-html-select select,
 html.vek-dark .bp3-select select {

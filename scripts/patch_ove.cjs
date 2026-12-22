@@ -2151,9 +2151,9 @@ const newTransPatched = `const getNewTranslationHandler = /* @__PURE__ */ __name
     });
     props.annotationVisibilityShow("translations");
   }, "handler"),
-  isHidden: /* @__PURE__ */ __name((props) => isProtein(props) || !props.annotationsToSupport || props.readOnly || !props.annotationsToSupport.translations, "isHidden"),
+  isHidden: /* @__PURE__ */ __name((props) => isProtein(props) || !props.annotationsToSupport || !props.annotationsToSupport.translations, "isHidden"),
   isDisabled: /* @__PURE__ */ __name((props) => (
-    props.sequenceLength === 0
+    props.readOnly && readOnlyDisabledTooltip || props.sequenceLength === 0
   ), "isDisabled")
 }), "getNewTranslationHandler");`;
 
@@ -2451,6 +2451,171 @@ if (content.includes(cutsiteEvalOriginal)) {
 // 14. Clamp negative width in SimpleCircularOrLinearView / PCRTool / LinearView containers
 if (content.includes("width: width - 50,")) {
   content = content.replace("width: width - 50,", "width: Math.max(0, width - 50),");
+  modified = true;
+}
+
+// 16. Fix empty scrolling "Edit -> Create" submenu in Read-Only mode:
+//     Keep New Feature/Part/Translation/ReverseTranslation/Primer visible (disabled with tooltip)
+//     and add an in-menu "Unlock Editing (Disable Read-Only)" action.
+const prevPatchedTransBlock = `  isHidden: /* @__PURE__ */ __name((props) => isProtein(props) || !props.annotationsToSupport || props.readOnly || !props.annotationsToSupport.translations, "isHidden"),
+  isDisabled: /* @__PURE__ */ __name((props) => (
+    props.sequenceLength === 0
+  ), "isDisabled")`;
+const nextTransBlock = `  isHidden: /* @__PURE__ */ __name((props) => isProtein(props) || !props.annotationsToSupport || !props.annotationsToSupport.translations, "isHidden"),
+  isDisabled: /* @__PURE__ */ __name((props) => (
+    props.readOnly && readOnlyDisabledTooltip || props.sequenceLength === 0
+  ), "isDisabled")`;
+if (content.includes(prevPatchedTransBlock)) {
+  content = content.replace(prevPatchedTransBlock, nextTransBlock);
+  modified = true;
+}
+
+const hiddenReadOnlyReplacements = [
+  [
+    'isHidden: /* @__PURE__ */ __name((props) => props.readOnly || !props.annotationsToSupport || !props.annotationsToSupport.features, "isHidden"),',
+    'isHidden: /* @__PURE__ */ __name((props) => !props.annotationsToSupport || !props.annotationsToSupport.features, "isHidden"),'
+  ],
+  [
+    'isHidden: /* @__PURE__ */ __name((props) => props.readOnly || !props.annotationsToSupport || !props.annotationsToSupport.parts, "isHidden"),',
+    'isHidden: /* @__PURE__ */ __name((props) => !props.annotationsToSupport || !props.annotationsToSupport.parts, "isHidden"),'
+  ],
+  [
+    'isHidden: /* @__PURE__ */ __name((props) => props.readOnly || !props.annotationsToSupport || !props.annotationsToSupport.primers, "isHidden"),',
+    'isHidden: /* @__PURE__ */ __name((props) => !props.annotationsToSupport || !props.annotationsToSupport.primers, "isHidden"),'
+  ]
+];
+for (const [oldStr, newStr] of hiddenReadOnlyReplacements) {
+  if (content.includes(oldStr)) {
+    content = content.replace(oldStr, newStr);
+    modified = true;
+  }
+}
+
+const unlockCmdOriginal = `  toggleReadOnlyMode: {
+    toggle: [],`;
+const unlockCmdPatched = `  unlockReadOnlyForCreate: {
+    name: "Unlock Editing (Disable Read-Only)",
+    icon: "unlock",
+    hideFromMenuSearch: true,
+    isHidden: /* @__PURE__ */ __name((props) => !props.readOnly || props.disableSetReadOnly || !props.onSave, "isHidden"),
+    handler: /* @__PURE__ */ __name((props) => {
+      handleReadOnlyChange(false, props);
+      window.toastr && window.toastr.success && window.toastr.success("Editing unlocked — Create tools enabled");
+    }, "handler")
+  },
+  toggleReadOnlyMode: {
+    toggle: [],`;
+if (!content.includes("unlockReadOnlyForCreate:") && content.includes(unlockCmdOriginal)) {
+  content = content.replace(unlockCmdOriginal, unlockCmdPatched);
+  modified = true;
+} else {
+  const prevUnlockHandler = 'handler: /* @__PURE__ */ __name((props) => handleReadOnlyChange(false, props), "handler")';
+  const nextUnlockHandler = `handler: /* @__PURE__ */ __name((props) => {
+      handleReadOnlyChange(false, props);
+      window.toastr && window.toastr.success && window.toastr.success("Editing unlocked — Create tools enabled");
+    }, "handler")`;
+  if (content.includes(prevUnlockHandler)) {
+    content = content.replace(prevUnlockHandler, nextUnlockHandler);
+    modified = true;
+  }
+}
+
+const createHolderOriginal = `  createMenuHolder: {
+    name: "Create",
+    isHidden: /* @__PURE__ */ __name((props) => isProtein(props) && props.readOnly, "isHidden"),
+    handler: noop$8,
+    submenu: /* @__PURE__ */ __name((props) => {
+      return [
+        "newFeature",`;
+const createHolderPatched = `  createMenuHolder: {
+    name: "Create",
+    isHidden: /* @__PURE__ */ __name((props) => isProtein(props) && props.readOnly && !props.onCreateNewFromSubsequence && !(props.annotationsToSupport && props.annotationsToSupport.features), "isHidden"),
+    handler: noop$8,
+    submenu: /* @__PURE__ */ __name((props) => {
+      return [
+        "unlockReadOnlyForCreate",
+        "newFeature",`;
+if (content.includes(createHolderOriginal)) {
+  content = content.replace(createHolderOriginal, createHolderPatched);
+  modified = true;
+} else if (content.includes('{ cmd: "unlockReadOnlyForCreate", shouldDismissPopover: false },')) {
+  content = content.replace('{ cmd: "unlockReadOnlyForCreate", shouldDismissPopover: false },', '"unlockReadOnlyForCreate",');
+  modified = true;
+}
+
+// 17. Make Circular <-> Linear conversion accessible in Read-Only mode (Menu, StatusBar, Properties)
+//     and automatically flip Circular Map <-> Linear Map panel tabs on conversion.
+const changeCircularCmdOriginal = `  changeCircularityCmd: {
+    isHidden: /* @__PURE__ */ __name((p2) => p2.readOnly || isProtein(p2) || isOligo(p2) || isRna(p2), "isHidden"),
+    handler: noop$8
+  },`;
+const changeCircularCmdPatched = `  changeCircularityCmd: {
+    isHidden: /* @__PURE__ */ __name((p2) => isProtein(p2) || isOligo(p2) || isRna(p2), "isHidden"),
+    handler: noop$8
+  },`;
+if (content.includes(changeCircularCmdOriginal)) {
+  content = content.replace(changeCircularCmdOriginal, changeCircularCmdPatched);
+  modified = true;
+}
+
+const updateCircularOriginal = `  _updateCircular2(isCircular, { batchUndoEnd: true });
+}), "updateCircular");`;
+const updateCircularPatched = `  _updateCircular2(isCircular, { batchUndoEnd: true });
+  props.flipActiveTabFromLinearOrCircularIfNecessary && props.flipActiveTabFromLinearOrCircularIfNecessary(isCircular);
+}), "updateCircular");`;
+if (!content.includes("props.flipActiveTabFromLinearOrCircularIfNecessary && props.flipActiveTabFromLinearOrCircularIfNecessary(isCircular);") && content.includes(updateCircularOriginal)) {
+  content = content.replace(updateCircularOriginal, updateCircularPatched);
+  modified = true;
+}
+
+const statusBarCircOriginal = `return showCircularity ? /* @__PURE__ */ React__default.createElement(StatusBarItem, { dataTest: "veStatusBar-circularity" }, readOnly2 ? circular2 ? "Circular" : "Linear" : /* @__PURE__ */ React__default.createElement(`;
+const statusBarCircPatched = `return showCircularity ? /* @__PURE__ */ React__default.createElement(StatusBarItem, { dataTest: "veStatusBar-circularity" }, /* @__PURE__ */ React__default.createElement(`;
+if (content.includes(statusBarCircOriginal)) {
+  content = content.replace(statusBarCircOriginal, statusBarCircPatched);
+  modified = true;
+}
+
+// 18. Clamp SVG width/height attributes in Axis, CircularView, BarPlot, and Minimap
+//     so narrow/collapsed container transitions never pass negative SVG lengths (e.g. "-24").
+const axisSvgOriginal = `      className: "veRowViewAxis veAxis",
+      height: annotationHeight,
+      width,`;
+const axisSvgPatched = `      className: "veRowViewAxis veAxis",
+      height: Math.max(0, Number(annotationHeight) || 0),
+      width: Math.max(0, Number(width) || 0),`;
+if (content.includes(axisSvgOriginal)) {
+  content = content.replace(axisSvgOriginal, axisSvgPatched);
+  modified = true;
+}
+
+const circSvgSizeOriginal = `  const svgWidth = Math.max(Number(width) || 300);
+  const svgHeight = Math.max(Number(height) || 300);`;
+const circSvgSizePatched = `  const svgWidth = Math.max(0, Number(width) || 300);
+  const svgHeight = Math.max(0, Number(height) || 300);`;
+if (content.includes(circSvgSizeOriginal)) {
+  content = content.replace(circSvgSizeOriginal, circSvgSizePatched);
+  modified = true;
+}
+
+const barPlotSvgOriginal = 'React__default.createElement("svg", { width, height, className }';
+const barPlotSvgPatched = 'React__default.createElement("svg", { width: Math.max(0, Number(width) || 0), height: Math.max(0, Number(height) || 0), className }';
+if (content.includes(barPlotSvgOriginal)) {
+  content = content.replace(barPlotSvgOriginal, barPlotSvgPatched);
+  modified = true;
+}
+
+const minimapSvgOriginal = `          {
+            height: laneHeight,
+            width,
+            shapeRendering: "geometricPrecision"
+          },`;
+const minimapSvgPatched = `          {
+            height: Math.max(0, Number(laneHeight) || 0),
+            width: Math.max(0, Number(width) || 0),
+            shapeRendering: "geometricPrecision"
+          },`;
+if (content.includes(minimapSvgOriginal)) {
+  content = content.replace(minimapSvgOriginal, minimapSvgPatched);
   modified = true;
 }
 

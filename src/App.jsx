@@ -1608,6 +1608,7 @@ export default function App() {
                 onOpenCheckpointInNewTab={(seqData, title) => openSequenceInNewTab(title, seqData)}
                 onNewTab={newBlank}
                 onImportFile={importFileTab}
+                onOpenSequenceInTab={openSequenceInNewTab}
                 onEditorReady={handleEditorReady}
               />
             </div>

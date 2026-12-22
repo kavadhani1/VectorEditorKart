@@ -113,6 +113,7 @@ const VectorEditorWrapper = React.memo(function VectorEditorWrapper({
   onOpenCheckpointInNewTab,
   onNewTab,
   onImportFile,
+  onOpenSequenceInTab,
   onEditorReady,
 }) {
   const isAlignment = !!tab.sequenceData?.isAlignment;
@@ -543,6 +544,95 @@ const VectorEditorWrapper = React.memo(function VectorEditorWrapper({
     }
   };
 
+  // Convert Circular <-> Linear directly from Viewer Controls (handling origin-spanning annotations cleanly)
+  const handleSetCircular = useCallback(
+    (nextCircular) => {
+      if (!store || !editorName || isAlignment) return;
+      const ed = store.getState()?.VectorEditor?.[editorName];
+      const seqData = ed?.sequenceData;
+      if (!seqData || seqData.isProtein || seqData.isOligo || seqData.isRna) return;
+      const isCurrentlyCircular = seqData.circular !== false;
+      if (isCurrentlyCircular === Boolean(nextCircular)) return;
+
+      const seqLen = seqData.sequence?.length || 0;
+      const annKeys = ["features", "parts", "translations", "primers"];
+      const hasOriginSpan =
+        !nextCircular &&
+        annKeys.some((k) => {
+          const coll = seqData[k];
+          const items = Array.isArray(coll) ? coll : coll && typeof coll === "object" ? Object.values(coll) : [];
+          return items.some((a) => a && (a.start ?? 0) > (a.end ?? 0));
+        });
+
+      if (hasOriginSpan) {
+        const proceed = window.confirm(
+          "Careful! Origin-spanning annotations will be truncated at the sequence ends. Convert to Linear?"
+        );
+        if (!proceed) return;
+
+        const maxIdx = Math.max(0, seqLen - 1);
+        const truncateColl = (coll) => {
+          if (Array.isArray(coll)) {
+            return coll.map((a) => (a && (a.start ?? 0) > (a.end ?? 0) ? { ...a, end: maxIdx } : a));
+          }
+          if (coll && typeof coll === "object") {
+            return Object.fromEntries(
+              Object.entries(coll).map(([id, a]) => [
+                id,
+                a && (a.start ?? 0) > (a.end ?? 0) ? { ...a, end: maxIdx } : a,
+              ])
+            );
+          }
+          return coll;
+        };
+
+        const truncatedSeq = {
+          ...seqData,
+          features: truncateColl(seqData.features),
+          parts: truncateColl(seqData.parts),
+          translations: truncateColl(seqData.translations),
+          primers: truncateColl(seqData.primers),
+        };
+        store.dispatch({
+          type: "SEQUENCE_DATA_UPDATE",
+          payload: truncatedSeq,
+          meta: { editorName, batchUndoStart: true },
+        });
+      }
+
+      store.dispatch({
+        type: "UPDATE_CIRCULAR",
+        payload: Boolean(nextCircular),
+        meta: { editorName, ...(hasOriginSpan ? { batchUndoEnd: true } : {}) },
+      });
+
+      const curPanels = store.getState()?.VectorEditor?.[editorName]?.panelsShown || [];
+      if (curPanels.length > 0) {
+        const targetId = nextCircular ? "circular" : "rail";
+        const otherId = nextCircular ? "rail" : "circular";
+        const nextPanels = curPanels.map((group) => {
+          const hasTarget = group.some((p) => p && p.id === targetId);
+          const hasActiveOther = group.some((p) => p && p.id === otherId && p.active);
+          if (!hasTarget || !hasActiveOther) return group;
+          return group.map((p) => {
+            if (!p) return p;
+            if (p.id === targetId) return { ...p, active: true, lastActive: Date.now() };
+            if (p.id === otherId) return { ...p, active: false };
+            return p;
+          });
+        });
+        store.dispatch({
+          type: "PANELS_SHOWN_UPDATE",
+          payload: nextPanels,
+          meta: { editorName, disregardUndo: true },
+        });
+      }
+
+      window.toastr?.success?.(`Converted sequence to ${nextCircular ? "Circular" : "Linear"}`);
+    },
+    [store, editorName, isAlignment]
+  );
+
   // Subscribe selectively to OVE store for sequenceData & visibility sync (ignores hover/selection churn)
   useEffect(() => {
     if (!store || !editorName || isAlignment) return;
@@ -781,6 +871,29 @@ const VectorEditorWrapper = React.memo(function VectorEditorWrapper({
                   ))}
                 </div>
 
+                {!liveSeqForTools?.isProtein && !liveSeqForTools?.isOligo && !liveSeqForTools?.isRna && (
+                  <>
+                    <div className="vc-sep" />
+                    <div className="vc-group" title="Convert sequence topology between Circular and Linear">
+                      <span className="vc-label">Topology:</span>
+                      {[
+                        { val: true, label: "⭕ Circular" },
+                        { val: false, label: "📏 Linear" },
+                      ].map((opt) => (
+                        <button
+                          key={String(opt.val)}
+                          type="button"
+                          className={`vc-btn ${(liveSeqForTools?.circular !== false) === opt.val ? "active" : ""}`}
+                          onClick={() => handleSetCircular(opt.val)}
+                          title={opt.val ? "Convert sequence to Circular" : "Convert sequence to Linear"}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+
                 <div className="vc-sep" />
 
                 <button
@@ -890,6 +1003,7 @@ const VectorEditorWrapper = React.memo(function VectorEditorWrapper({
                     editorName={editorName}
                     isFullscreen={false}
                     showMenuBar={true}
+                    showCircularity={true}
                     alwaysAllowSave={true}
                     menuFilter={menuFilter}
                     toolList={customToolList}
@@ -897,6 +1011,15 @@ const VectorEditorWrapper = React.memo(function VectorEditorWrapper({
                     rightClickOverrides={rightClickOverrides}
                     onNew={onNewTab}
                     importSequenceFromFile={onImportFile}
+                    onCreateNewFromSubsequence={(newSeq) => {
+                      if (!newSeq || !onOpenSequenceInTab) return;
+                      const nextName = newSeq.name || `${tab.name} (subseq)`;
+                      onOpenSequenceInTab(nextName, {
+                        ...newSeq,
+                        name: nextName,
+                        circular: false,
+                      });
+                    }}
                     onSave={async (arg1, arg2) => {
                       const seqFromArgs =
                         arg1 && arg1.sequence !== undefined

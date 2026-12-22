@@ -1,4 +1,4 @@
-# VectorEditorKart (`v1.0.0`)
+# VectorEditorKart (`v1.0.1`)
 
 I developed VectorEditorKart as a desktop plasmid, cloning, and sequence analysis workbench built with **Tauri v2**, **React**, and a **Rust** bioinformatics backend. I designed it primarily for visualizing and working with plasmids and short sequences, and I have also tested it with RefSeq sequences up to ~4 MB.
 
@@ -23,7 +23,7 @@ I developed VectorEditorKart as a desktop plasmid, cloning, and sequence analysi
 
 ## Release Installers
 
-Prebuilt Windows installers (`VectorEditorKart_1.0.0_x64_en-US.msi`, `VectorEditorKart_1.0.0_x64-setup.exe`) and the standalone executable (`VectorEditorKart.exe`) are distributed via [GitHub Releases](https://github.com/kavadhani1/VectorEditorKart/releases). Complete corresponding source code for every release tag is hosted in this repository under `AGPL-3.0-or-later`.
+Prebuilt Windows installers (`VectorEditorKart_1.0.1_x64_en-US.msi`, `VectorEditorKart_1.0.1_x64-setup.exe`) and the standalone executable (`VectorEditorKart.exe`) are distributed via [GitHub Releases](https://github.com/kavadhani1/VectorEditorKart/releases). Complete corresponding source code for every release tag is hosted in this repository under `AGPL-3.0-or-later`.
 
 ---
 

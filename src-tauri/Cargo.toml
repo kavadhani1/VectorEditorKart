@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "1.0.0"
+version = "1.0.1"
 description = "VectorEditorKart - Multi-tab plasmid, cloning, and genome analysis desktop workspace"
 authors = ["kavadhani1"]
 license = "AGPL-3.0-or-later"
