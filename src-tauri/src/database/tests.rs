@@ -180,3 +180,11 @@ ATGGTGAGCAAGGGCGAGGAGCTG
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn test_gbff_in_indexable_extensions() {
+        assert!(
+            INDEXABLE_EXTENSIONS.contains(&"gbff"),
+            "INDEXABLE_EXTENSIONS must include gbff"
+        );
+    }

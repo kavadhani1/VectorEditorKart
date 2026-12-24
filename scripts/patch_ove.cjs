@@ -2619,6 +2619,95 @@ if (content.includes(minimapSvgOriginal)) {
   modified = true;
 }
 
+// 19. Add "Zero cutters (0 sites)..." option + quick link in OVE CutsiteFilter and Manage Enzymes dialog
+const cutsiteFilterOptsOriginal = `  const options = [
+    ...map$3(specialCutsiteFilterOptions, (opt) => opt),`;
+const cutsiteFilterOptsPatched = `  const options = [
+    ...map$3(specialCutsiteFilterOptions, (opt) => opt),
+    {
+      value: "__zeroCuttersDialog",
+      label: "Zero cutters (0 sites)..."
+    },`;
+if (!content.includes('"__zeroCuttersDialog"') && content.includes(cutsiteFilterOptsOriginal)) {
+  content = content.replace(cutsiteFilterOptsOriginal, cutsiteFilterOptsPatched);
+  modified = true;
+}
+
+const clickableLabelOriginal = `function addClickableLabel(toRet, { closeDropDown }) {
+  return __spreadValues(__spreadValues({}, toRet), toRet.label ? {`;
+const clickableLabelPatched = `function addClickableLabel(toRet, { closeDropDown }) {
+  if (toRet && toRet.value === "__zeroCuttersDialog") return toRet;
+  return __spreadValues(__spreadValues({}, toRet), toRet.label ? {`;
+if (!content.includes('toRet.value === "__zeroCuttersDialog"') && content.includes(clickableLabelOriginal)) {
+  content = content.replace(clickableLabelOriginal, clickableLabelPatched);
+  modified = true;
+}
+
+const manageLinkOriginal = `  const manageEnzymesLink = /* @__PURE__ */ React__default.createElement("a", { onClick: onManageClick, style: { width: "fit-content", fontSize: 11 } }, "Manage Enzymes");`;
+const manageLinkPatched = `  const manageEnzymesLink = /* @__PURE__ */ React__default.createElement("a", { onClick: onManageClick, style: { width: "fit-content", fontSize: 11 } }, "Manage Enzymes");
+  const zeroCuttersLink = /* @__PURE__ */ React__default.createElement("a", { onClick: /* @__PURE__ */ __name(() => { closeDropDown(); window.dispatchEvent(new CustomEvent("open-zero-cutters", { detail: { editorName } })); }, "onZeroCuttersClick"), style: { width: "fit-content", fontSize: 11 } }, "Zero Cutters (0)...");`;
+if (!content.includes("zeroCuttersLink") && content.includes(manageLinkOriginal)) {
+  content = content.replace(manageLinkOriginal, manageLinkPatched);
+  modified = true;
+}
+
+const cutsiteOnChangeOriginal = `        onChange: /* @__PURE__ */ __name((filteredRestrictionEnzymes2) => {
+          onChangeHook && onChangeHook(filteredRestrictionEnzymes2);
+          filteredRestrictionEnzymesUpdate2(
+            map$3(filteredRestrictionEnzymes2, (r2) => {
+              return omit$1(r2, ["label"]);
+            })
+          );
+        }, "onChange"),
+        value
+      }
+    ),
+    !manageEnzymesToLeft && /* @__PURE__ */ React__default.createElement("div", { style: { display: "flex", justifyContent: "space-between" } }, manageEnzymesLink)
+  ));`;
+const cutsiteOnChangePatched = `        onChange: /* @__PURE__ */ __name((filteredRestrictionEnzymes2) => {
+          if (Array.isArray(filteredRestrictionEnzymes2) && filteredRestrictionEnzymes2.some((r2) => r2 && r2.value === "__zeroCuttersDialog")) {
+            closeDropDown();
+            window.dispatchEvent(new CustomEvent("open-zero-cutters", { detail: { editorName } }));
+            return;
+          }
+          onChangeHook && onChangeHook(filteredRestrictionEnzymes2);
+          filteredRestrictionEnzymesUpdate2(
+            map$3(filteredRestrictionEnzymes2, (r2) => {
+              return omit$1(r2, ["label"]);
+            })
+          );
+        }, "onChange"),
+        value
+      }
+    ),
+    !manageEnzymesToLeft && /* @__PURE__ */ React__default.createElement("div", { style: { display: "flex", justifyContent: "space-between", gap: 10 } }, manageEnzymesLink, zeroCuttersLink)
+  ));`;
+if (content.includes(cutsiteOnChangeOriginal)) {
+  content = content.replace(cutsiteOnChangeOriginal, cutsiteOnChangePatched);
+  modified = true;
+}
+
+const enzDialogBtnOriginal = `          "Deselect ",
+          selectedCount
+        )), selectedEnzymeGroup === "My Enzymes"`;
+const enzDialogBtnPatched = `          "Deselect ",
+          selectedCount
+        ), /* @__PURE__ */ React__default.createElement(
+          Button,
+          {
+            minimal: true,
+            onClick: /* @__PURE__ */ __name(() => {
+              hideModal();
+              window.dispatchEvent(new CustomEvent("open-zero-cutters", { detail: { editorName: this.props.editorName } }));
+            }, "onZeroCuttersDialogBtn")
+          },
+          "Zero Cutters (0)..."
+        )), selectedEnzymeGroup === "My Enzymes"`;
+if (!content.includes("onZeroCuttersDialogBtn") && content.includes(enzDialogBtnOriginal)) {
+  content = content.replace(enzDialogBtnOriginal, enzDialogBtnPatched);
+  modified = true;
+}
+
 if (modified) {
   fs.writeFileSync(targetFile, content, "utf8");
   console.log("[patch_ove] Successfully applied patches to @teselagen/ove/index.es.js");

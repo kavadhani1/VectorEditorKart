@@ -10,6 +10,7 @@ const FileConverterDialog = lazy(() => import("./FileConverterDialog.jsx"));
 const SequenceSourceHubDialog = lazy(() => import("./SequenceSourceHubDialog.jsx"));
 const SequencingLabDialog = lazy(() => import("./SequencingLabDialog.jsx"));
 const AutoAnnotateDialog = lazy(() => import("./AutoAnnotateDialog.jsx"));
+const ZeroCuttersDialog = lazy(() => import("./ZeroCuttersDialog.jsx"));
 const ExternalToolsDialog = lazy(() => import("./ExternalToolsDialog.jsx"));
 
 function getActiveLiveSequence(activeTab) {
@@ -86,6 +87,14 @@ export default function AppModals({
             onClose={onCloseModal}
             sequenceData={getActiveLiveSequence(activeTab)}
             onApplyFeatures={onApplyAutoAnnotations}
+          />
+        )}
+
+        {activeModal?.type === "zeroCutters" && (
+          <ZeroCuttersDialog
+            isOpen={true}
+            onClose={onCloseModal}
+            sequenceData={getActiveLiveSequence(activeTab)}
           />
         )}
 

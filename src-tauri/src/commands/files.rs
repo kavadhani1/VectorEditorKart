@@ -139,13 +139,13 @@ pub fn prompt_open_files_for_conversion() -> Result<Vec<String>, String> {
         .add_filter(
             "All Bioinformatics Files",
             &[
-                "gb", "gbk", "genbank", "ape", "fasta", "fa", "fna", "faa", "fastq", "fq", "gff3",
-                "gff", "gtf", "bed", "embl", "emb", "dna", "json", "ab1", "abi",
+                "gb", "gbk", "gbff", "genbank", "ape", "fasta", "fa", "fna", "faa", "fastq", "fq",
+                "gff3", "gff", "gtf", "bed", "embl", "emb", "dna", "json", "ab1", "abi",
             ],
         )
         .add_filter(
-            "GenBank (*.gb, *.gbk, *.genbank, *.ape)",
-            &["gb", "gbk", "genbank", "ape"],
+            "GenBank (*.gb, *.gbk, *.gbff, *.genbank, *.ape)",
+            &["gb", "gbk", "gbff", "genbank", "ape"],
         )
         .add_filter("GFF / GFF3 / GTF (*.gff3, *.gff, *.gtf)", &["gff3", "gff", "gtf"])
         .add_filter("BED (*.bed)", &["bed"])
@@ -174,7 +174,7 @@ pub fn prompt_select_output_dir() -> Result<Option<String>, String> {
 pub fn prompt_save_path(default_name: String) -> Result<Option<String>, String> {
     let mut dialog = rfd::FileDialog::new()
         .set_file_name(&default_name)
-        .add_filter("GenBank (*.gb, *.genbank, *.gbk)", &["gb", "genbank", "gbk"])
+        .add_filter("GenBank (*.gb, *.genbank, *.gbk, *.gbff)", &["gb", "genbank", "gbk", "gbff"])
         .add_filter("GFF3 (*.gff3)", &["gff3"])
         .add_filter("GFF2 (*.gff)", &["gff"])
         .add_filter("GTF (*.gtf)", &["gtf"])

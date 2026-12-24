@@ -3,10 +3,10 @@
  * Utilities for reading/writing biological sequence files
  * using @teselagen/bio-parsers and @teselagen/sequence-utils.
  */
-import { anyToJson, jsonToGenbank, jsonToFasta } from "@teselagen/bio-parsers";
+import { anyToJson, jsonToFasta } from "@teselagen/bio-parsers";
 import { tidyUpSequenceData } from "@teselagen/sequence-utils";
 import { invoke } from "@tauri-apps/api/core";
-import { convertBioData, parseExtendedBioFile, sniffFileName, isExtendedFormat } from "./bioConverters.js";
+import { convertBioData, parseExtendedBioFile, serializeGenbankSafe, sniffFileName, isExtendedFormat } from "./bioConverters.js";
 import { parseAb1Buffer } from "./sangerUtils.js";
 
 export function isFastqGzFile(fileName) {
@@ -28,7 +28,7 @@ export const READONLY_IMPORT_EXTENSIONS = new Set([
   "sto",
 ]);
 
-export const WRITABLE_EXTENSIONS = new Set(["gb", "gbk", "genbank", "fasta", "fa", "fna", "faa", "embl", "json", "fastq", "fq"]);
+export const WRITABLE_EXTENSIONS = new Set(["gb", "gbk", "gbff", "genbank", "fasta", "fa", "fna", "faa", "embl", "json", "fastq", "fq"]);
 
 export function normalizeSequenceText(rawText) {
   if (typeof rawText !== "string") return "";
@@ -571,10 +571,10 @@ async function serializeForPath(chosenPath, seqToSave, options = {}) {
   const lowerPath = String(chosenPath || "").toLowerCase();
   const ext = lowerPath.includes(".") ? lowerPath.split(".").pop() : "";
 
-  if (ext === "gb" || ext === "gbk" || ext === "genbank") {
+  if (ext === "gb" || ext === "gbk" || ext === "gbff" || ext === "genbank") {
     return isAlignment
       ? (await convertBioData(seqToSave, "fasta", options)).content
-      : jsonToGenbank(seqToSave);
+      : serializeGenbankSafe(seqToSave);
   }
   if (ext === "fasta" || ext === "fa" || ext === "fna" || ext === "faa") {
     return isAlignment
@@ -588,7 +588,7 @@ async function serializeForPath(chosenPath, seqToSave, options = {}) {
   }
   return isAlignment
     ? (await convertBioData(seqToSave, "clustal", options)).content
-    : jsonToGenbank(seqToSave);
+    : serializeGenbankSafe(seqToSave);
 }
 
 function ensureWritableExtension(pathStr, fallbackExt = "gb") {
@@ -718,7 +718,7 @@ export function openFilePicker(opts = {}) {
     const input = document.createElement("input");
     input.type = "file";
     input.accept =
-      ".gb,.genbank,.gbk,.gp,.fasta,.fa,.fna,.faa,.fastq,.fq,.fastq.gz,.fq.gz,.dna,.json,.sbol,.xml,.ab1,.abi,.seq,.ape,.vbee,.gff,.gff3,.gtf,.bed,.embl,.emb,.aln,.clustal,.phy,.sto";
+      ".gb,.genbank,.gbk,.gbff,.gp,.fasta,.fa,.fna,.faa,.fastq,.fq,.fastq.gz,.fq.gz,.dna,.json,.sbol,.xml,.ab1,.abi,.seq,.ape,.vbee,.gff,.gff3,.gtf,.bed,.embl,.emb,.aln,.clustal,.phy,.sto";
     input.style.display = "none";
     document.body.appendChild(input);
 

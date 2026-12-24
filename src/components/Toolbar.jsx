@@ -23,6 +23,7 @@ export default function Toolbar({
   onAlign,
   onDesignPrimers,
   onOpenCloningWizard,
+  onOpenZeroCutters,
   onOpenConverter,
   onOpenLibrarySearch,
   onOpenAccessionFetch,
@@ -210,6 +211,17 @@ export default function Toolbar({
               }}
             >
               <span>✂️</span> 4-Step Cloning Wizard (Gibson / T4)
+            </button>
+            <button
+              type="button"
+              className="vek-toolbar-dropdown-item"
+              disabled={!canAnnotateOrClone || Boolean(liveSeqData?.isProtein)}
+              onClick={() => {
+                setOpenMenu(null);
+                onOpenZeroCutters?.();
+              }}
+            >
+              <span>🚫</span> Zero-Cutter Enzymes (0 Cuts)
             </button>
           </div>
         )}

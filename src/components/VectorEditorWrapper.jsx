@@ -387,6 +387,17 @@ const VectorEditorWrapper = React.memo(function VectorEditorWrapper({
               },
             },
             {
+              text: "Zero-Cutter Enzymes (0-Cutters)...",
+              showInSearchMenu: true,
+              onClick: () => {
+                window.dispatchEvent(
+                  new CustomEvent("open-zero-cutters", {
+                    detail: { tabId: tab.id },
+                  })
+                );
+              },
+            },
+            {
               text: "Sanger Trace & AB1 Analyzer",
               showInSearchMenu: true,
               onClick: () => {

@@ -192,7 +192,7 @@ pub fn convert_request(req: &ConversionRequest) -> Result<ConversionResult, Stri
             let (c, n) = to_embl(seq, &opts);
             (c, n, "embl")
         }
-        "gb" | "gbk" | "genbank" => {
+        "gb" | "gbk" | "gbff" | "genbank" => {
             let (c, n) = to_genbank(seq, &opts);
             (c, n, "gb")
         }

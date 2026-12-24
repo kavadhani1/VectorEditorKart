@@ -16,7 +16,7 @@ import {
 } from "./utils/theme.js";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { updateEditor } from "@teselagen/ove";
-import { closeTabEditorSlice, resetSharedForms } from "./state/appStore.js";
+import { closeTabEditorSlice, resetSharedForms, getEditorNameForTab } from "./state/appStore.js";
 import appIconUrl from "./assets/app-icon.png";
 import { invoke } from "@tauri-apps/api/core";
 import TabBar from "./components/TabBar.jsx";
@@ -285,7 +285,7 @@ export default function App() {
       setActiveModal({ type: "seqLab", mode: "fastq" });
     };
     const onOpenCloningWizard = (e) => {
-      const requestedTabId = e.detail?.tabId || activeId;
+      const requestedTabId = e?.detail?.tabId || activeId;
       const targetTab = tabsRef.current.find((t) => t.id === requestedTabId);
       if (!targetTab || targetTab.sequenceData?.isAlignment || !targetTab.sequenceData?.sequence) {
         window.toastr?.warning?.("Open a non-empty single sequence tab before launching the Cloning Wizard.");
@@ -294,15 +294,38 @@ export default function App() {
       if (targetTab.id !== activeId) setActiveId(targetTab.id);
       setActiveModal({ type: "cloningStudio", mode: "cloning", selection: null });
     };
+    const onOpenZeroCutters = (e) => {
+      const byEditor = e?.detail?.editorName
+        ? tabsRef.current.find((t) => getEditorNameForTab(t.id) === e.detail.editorName)?.id
+        : null;
+      const requestedTabId = e?.detail?.tabId || byEditor || activeId;
+      const targetTab = tabsRef.current.find((t) => t.id === requestedTabId);
+      const entry = targetTab ? window._oveTabStores?.[targetTab.id] : null;
+      const liveSeq =
+        entry?.store?.getState()?.VectorEditor?.[entry?.editorName]?.sequenceData ||
+        targetTab?.sequenceData;
+      if (!targetTab || liveSeq?.isAlignment || !liveSeq?.sequence) {
+        window.toastr?.warning?.("Open a non-empty DNA/RNA sequence tab before listing zero-cutter enzymes.");
+        return;
+      }
+      if (liveSeq?.isProtein) {
+        window.toastr?.warning?.("Zero-cutter restriction enzyme analysis applies only to DNA or RNA sequences.");
+        return;
+      }
+      if (targetTab.id !== activeId) setActiveId(targetTab.id);
+      setActiveModal({ type: "zeroCutters" });
+    };
     window.addEventListener("open-auto-annotate", onOpenAutoAnnotate);
     window.addEventListener("open-sanger-analyzer", onOpenSanger);
     window.addEventListener("open-fastq-inspector", onOpenFastq);
     window.addEventListener("open-cloning-wizard", onOpenCloningWizard);
+    window.addEventListener("open-zero-cutters", onOpenZeroCutters);
     return () => {
       window.removeEventListener("open-auto-annotate", onOpenAutoAnnotate);
       window.removeEventListener("open-sanger-analyzer", onOpenSanger);
       window.removeEventListener("open-fastq-inspector", onOpenFastq);
       window.removeEventListener("open-cloning-wizard", onOpenCloningWizard);
+      window.removeEventListener("open-zero-cutters", onOpenZeroCutters);
     };
   }, [activeId]);
 
@@ -1591,6 +1614,9 @@ export default function App() {
         onAlign={() => setActiveModal({ type: "align" })}
         onDesignPrimers={() => handleOpenPrimerDesigner(null, "primer")}
         onOpenCloningWizard={() => handleOpenPrimerDesigner(null, "cloning")}
+        onOpenZeroCutters={() =>
+          window.dispatchEvent(new CustomEvent("open-zero-cutters", { detail: { tabId: activeId } }))
+        }
         onOpenConverter={() => setActiveModal({ type: "converter" })}
         onOpenLibrarySearch={() => setActiveModal({ type: "sourceHub", mode: "library" })}
         onOpenAccessionFetch={() => setActiveModal({ type: "sourceHub", mode: "fetch" })}

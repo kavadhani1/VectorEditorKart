@@ -32,8 +32,8 @@ pub fn with_db<T>(
 }
 
 pub(super) const INDEXABLE_EXTENSIONS: &[&str] = &[
-    "gb", "gbk", "genbank", "ape", "fasta", "fa", "fna", "faa", "fastq", "fq", "gff3", "gff",
-    "gtf", "bed", "embl", "emb", "json",
+    "gb", "gbk", "gbff", "genbank", "ape", "fasta", "fa", "fna", "faa", "fastq", "fq", "gff3",
+    "gff", "gtf", "bed", "embl", "emb", "json",
 ];
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

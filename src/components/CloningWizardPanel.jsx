@@ -312,8 +312,25 @@ export default function CloningWizardPanel({
                 </select>
               </div>
               <div>
-                <label className="converter-label">Enzyme List Filter (267 REBASE Enzymes)</label>
-                <div style={{ display: "flex", gap: 6 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                  <label className="converter-label" style={{ marginBottom: 0 }}>
+                    Enzyme List Filter (267 REBASE Enzymes)
+                  </label>
+                  <button
+                    type="button"
+                    className="auto-annotate-link-btn"
+                    style={{ fontSize: 11, padding: "2px 8px" }}
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("open-zero-cutters", { detail: { tabId: vectorTabId } })
+                      )
+                    }
+                    title="Open Zero-Cutter Enzymes dialog showing all non-cutting enzymes, recognition sequences, and cut sites"
+                  >
+                    🚫 Zero-Cutters Dialog…
+                  </button>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {[
                     { id: "all", label: `All (${allEnzymes.length})` },
                     { id: "unique", label: `Unique Cutters (${digest.uniqueCutters.length})` },

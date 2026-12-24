@@ -303,6 +303,99 @@ function escapeGff3(val) {
     .replace(/\n/g, "%0A");
 }
 
+function normalizeNoteScalar(val) {
+  if (typeof val === "string") return val;
+  if (typeof val === "object") return JSON.stringify(val);
+  return String(val);
+}
+
+/**
+ * Normalizes feature/annotation qualifier notes so @teselagen/bio-parsers'
+ * jsonToGenbank never crashes in mangleOrStripUrls when given numeric qualifiers
+ * (e.g. codon_start: [1], transl_table: [11]) and drops downstream qualifiers.
+ */
+export function prepareSequenceForGenbank(seqData) {
+  if (!seqData || typeof seqData !== "object") return seqData;
+  const prepared = { ...seqData };
+  if (prepared.definition != null && typeof prepared.definition !== "string") {
+    prepared.definition = String(prepared.definition);
+  }
+  if (prepared.description != null && typeof prepared.description !== "string") {
+    prepared.description = String(prepared.description);
+  }
+
+  const normalizeAnnotation = (ann) => {
+    if (!ann || typeof ann !== "object") return ann;
+    const next = { ...ann };
+    if (next.name != null && typeof next.name !== "string") {
+      next.name = String(next.name);
+    }
+    if (next.type != null && typeof next.type !== "string") {
+      next.type = String(next.type);
+    }
+    if (next.color != null && typeof next.color !== "string") {
+      next.color = String(next.color);
+    }
+    if (next.labelColor != null && typeof next.labelColor !== "string") {
+      next.labelColor = String(next.labelColor);
+    }
+
+    let rawNotes = next.notes;
+    if (typeof rawNotes === "string") {
+      try {
+        const parsed = JSON.parse(rawNotes);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          rawNotes = parsed;
+        }
+      } catch {
+        // Leave unparseable string for upstream handler
+      }
+    }
+
+    if (rawNotes && typeof rawNotes === "object" && !Array.isArray(rawNotes)) {
+      const nextNotes = {};
+      for (const [key, val] of Object.entries(rawNotes)) {
+        if (val === undefined || val === null) continue;
+        if (key === "color" || key === "labelColor") {
+          const single = Array.isArray(val) ? val.find((v) => v !== undefined && v !== null) : val;
+          if (single !== undefined && single !== null && String(single) !== "") {
+            nextNotes[key] = String(single);
+          }
+          continue;
+        }
+        if (Array.isArray(val)) {
+          nextNotes[key] = val
+            .filter((v) => v !== undefined && v !== null)
+            .map(normalizeNoteScalar);
+        } else {
+          nextNotes[key] = [normalizeNoteScalar(val)];
+        }
+      }
+      next.notes = nextNotes;
+    }
+    return next;
+  };
+
+  for (const field of ["features", "primers", "parts", "warnings", "assemblyPieces", "lineageAnnotations"]) {
+    const coll = prepared[field];
+    if (Array.isArray(coll)) {
+      prepared[field] = coll.map(normalizeAnnotation);
+    } else if (coll && typeof coll === "object") {
+      const nextObj = {};
+      for (const [k, item] of Object.entries(coll)) {
+        nextObj[k] = normalizeAnnotation(item);
+      }
+      prepared[field] = nextObj;
+    }
+  }
+
+  return prepared;
+}
+
+export function serializeGenbankSafe(seqData, options) {
+  return jsonToGenbank(prepareSequenceForGenbank(seqData), options);
+}
+
 function convertInJsFallback(seqData, fmt, options = {}) {
   const norm = normalizeSequenceForBackend(seqData) || {
     name: "Untitled",
@@ -317,9 +410,9 @@ function convertInJsFallback(seqData, fmt, options = {}) {
   let extension = fmt;
   let recordCount = norm.features.length;
 
-  if (fmt === "genbank" || fmt === "gb") {
-    content = jsonToGenbank(tidyUpSequenceData({ ...seqData }));
-    extension = "gb";
+  if (fmt === "genbank" || fmt === "gb" || fmt === "gbk" || fmt === "gbff") {
+    content = serializeGenbankSafe(tidyUpSequenceData({ ...seqData }));
+    extension = fmt === "gbff" ? "gbff" : "gb";
   } else if (fmt === "fasta" || fmt === "fa") {
     content = jsonToFasta(tidyUpSequenceData({ ...seqData }));
     extension = "fasta";
@@ -426,7 +519,7 @@ export function sniffFileName(fileName, text = "") {
   const trimmed = String(text).trimStart();
   const lower = (fileName || "").toLowerCase();
 
-  if (/^locus\b/i.test(trimmed) || lower.endsWith(".ape") || lower.endsWith(".gb") || lower.endsWith(".genbank") || lower.endsWith(".gbk")) {
+  if (/^locus\b/i.test(trimmed) || lower.endsWith(".ape") || lower.endsWith(".gb") || lower.endsWith(".genbank") || lower.endsWith(".gbk") || lower.endsWith(".gbff")) {
     return fileName.replace(/\.[^.]+$/, "") + ".gb";
   }
   if (trimmed.startsWith(">") || lower.endsWith(".fasta") || lower.endsWith(".fa") || lower.endsWith(".fna")) {

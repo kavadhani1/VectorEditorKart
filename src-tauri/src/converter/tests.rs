@@ -275,3 +275,35 @@ IIII
         assert_eq!(parsed_gb.features.len(), 1);
         assert_eq!(parsed_gb.features[0].name, "OriPiece");
     }
+
+    #[test]
+    fn test_gbff_parse_and_convert() {
+        let gbff_text = "\
+# NCBI GenBank flatfile header comment
+LOCUS       NC_000913_slice       18 bp    DNA     circular CON 01-JAN-2026
+FEATURES             Location/Qualifiers
+     CDS             1..18
+                     /gene=\"thrL\"
+                     /transl_table=11
+                     /product=\"thr operon leader peptide\"
+ORIGIN
+        1 atgaaacgca ttagcacc
+//
+";
+        let parsed = parse_sequence_text_rust("genomic.gbff", gbff_text).expect("parse .gbff");
+        assert_eq!(parsed.name, "NC_000913_slice");
+        assert!(parsed.circular);
+        assert_eq!(parsed.sequence, "ATGAAACGCATTAGCACC");
+        assert_eq!(parsed.features.len(), 1);
+        assert_eq!(parsed.features[0].name, "thrL");
+
+        let converted = convert_request(&ConversionRequest {
+            format: "gbff".to_string(),
+            sequence_data: Some(parsed),
+            alignment_tracks: None,
+            options: Some(ConversionOptions::default()),
+        })
+        .expect("convert to gbff");
+        assert!(converted.content.contains("LOCUS       NC_000913_slice"));
+        assert!(converted.content.contains("CDS"));
+    }

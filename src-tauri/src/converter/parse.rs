@@ -26,6 +26,7 @@ pub fn parse_sequence_text_rust(file_name: &str, raw_text: &str) -> Result<Seque
     }
     if lower.ends_with(".gb")
         || lower.ends_with(".gbk")
+        || lower.ends_with(".gbff")
         || lower.ends_with(".genbank")
         || lower.ends_with(".ape")
         || trimmed.starts_with("LOCUS")

@@ -3989,5 +3989,138 @@ html.vek-dark .seq-align-backdrop {
   z-index: var(--z-hub-modal);
 }
 
+/* ── Zero-Cutter Restriction Enzymes Dialog ──────────────────────────────── */
+.zero-cutters-card {
+  width: min(1060px, 95vw);
+  max-height: 90vh;
+}
+
+.zero-cutters-vrow {
+  display: grid;
+  grid-template-columns: 28px minmax(150px, 1.2fr) 165px minmax(230px, 1.6fr) 165px 46px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--vek-border);
+  background: var(--vek-bg-surface);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.zero-cutters-vrow:hover {
+  background: var(--vek-bg-hover);
+}
+
+.zero-cutters-vrow.selected {
+  background: var(--vek-accent-light);
+}
+
+.zero-cutters-seq-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  cursor: pointer;
+  text-align: left;
+  width: fit-content;
+}
+
+.zero-cutters-seq-chip:hover {
+  border-color: #3b82f6;
+  background: #eff6ff;
+}
+
+.zero-cutters-cut-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.zero-cutters-caret {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0369a1;
+}
+
+.zero-cutters-strand-preview {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.25;
+  color: #475569;
+  white-space: pre;
+}
+
+html.vek-dark .auto-annotate-controls {
+  background: var(--vek-bg-surface);
+  border-color: var(--vek-border);
+}
+
+html.vek-dark .auto-annotate-seq-bar,
+html.vek-dark .auto-annotate-check,
+html.vek-dark .auto-annotate-field {
+  color: var(--vek-text-main) !important;
+}
+
+html.vek-dark .auto-annotate-toolbar {
+  background: var(--vek-bg-elevated);
+  border-color: var(--vek-border);
+}
+
+html.vek-dark .auto-annotate-link-btn {
+  background: var(--vek-bg-surface);
+  color: var(--vek-text-main);
+  border-color: var(--vek-border);
+}
+
+html.vek-dark .auto-annotate-link-btn:hover {
+  background: var(--vek-bg-hover);
+}
+
+html.vek-dark .auto-annotate-table-wrap {
+  background: var(--vek-bg-app);
+}
+
+html.vek-dark .auto-annotate-table thead th {
+  background: var(--vek-bg-elevated) !important;
+  color: var(--vek-text-main) !important;
+  border-color: var(--vek-border) !important;
+}
+
+html.vek-dark .auto-annotate-empty,
+html.vek-dark .auto-annotate-blurb {
+  color: var(--vek-text-muted);
+}
+
+html.vek-dark .zero-cutters-seq-chip {
+  background: var(--vek-bg-app);
+  color: var(--vek-text-main);
+  border-color: var(--vek-border);
+}
+
+html.vek-dark .zero-cutters-seq-chip:hover {
+  border-color: var(--vek-accent);
+  background: var(--vek-bg-hover);
+}
+
+html.vek-dark .zero-cutters-caret {
+  color: #38bdf8;
+}
+
+html.vek-dark .zero-cutters-strand-preview {
+  color: var(--vek-text-muted);
+}
+
+html.vek-dark .zero-cutters-vrow.selected {
+  background: rgba(56, 189, 248, 0.16);
+}
+
+
 
 
